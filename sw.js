@@ -1,6 +1,6 @@
 // Offline support: keeps a copy of the app on the device.
 // Bump VERSION whenever the app changes so devices pick up the update.
-const VERSION = 'v1.0.0';
+const VERSION = 'v1.1.0';
 const CACHE = `locksmith-${VERSION}`;
 const FILES = [
   './', 'index.html', 'app.css', 'config.js', 'manifest.webmanifest',

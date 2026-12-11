@@ -9,7 +9,7 @@ import { jobView, expenseView, eodView, eodDetailView, mileageView, oneoffView }
 import { billsView, billFormView, savingsView, goalView, goalFormView, contribView } from './money.js';
 import { weeklyView, monthlyView, dayView } from './reports.js';
 
-export const APP_VERSION = '1.0.0';
+export const APP_VERSION = '1.1.0';
 
 /* ================= HOME ================= */
 function homeView() {
