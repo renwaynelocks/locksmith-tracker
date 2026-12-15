@@ -171,7 +171,7 @@ const shot = (page, n) => page.screenshot({ path: `${SHOTS}/${n}.png`, fullPage:
   await p.click('[data-act="save"]');
   await p.waitForTimeout(300);
   ok((await text(p, 'main')).includes('$250.00'), 'contribution recorded');
-  await p.click('#tabs a[href="#/savings"]');
+  await p.evaluate(() => { location.hash = '#/savings'; });
   await p.waitForTimeout(200);
   await shot(p, '12-savings');
 

@@ -50,11 +50,11 @@ function jobsCard(s) {
   </div>`;
 }
 
-function expenseCats(exps) {
+function expenseCats(exps, link = '#/boxes') {
   if (!exps.length) return '';
   const by = new Map();
   for (const e of exps) { const n = D.categoryName(e); by.set(n, (by.get(n) || 0) + e.amount); }
-  return `<div class="card"><h2>Expenses by category</h2>${[...by].sort((a, b) => b[1] - a[1]).map(([n, a]) => row(esc(n), money(a))).join('')}</div>`;
+  return `<div class="card"><h2>Expenses by box</h2>${[...by].sort((a, b) => b[1] - a[1]).map(([n, a]) => row(esc(n), money(a))).join('')}<a class="link-btn" href="${link}">Open Expense Boxes ${icon.chevR}</a></div>`;
 }
 
 /* ================= WEEKLY ================= */
@@ -120,7 +120,7 @@ export function weeklyView({ params }) {
         <table class="tbl"><thead><tr><th>Day</th><th>Jobs</th><th>Gross</th><th>Cut</th><th>Exp.</th><th>Net</th></tr></thead>
         <tbody>${dayRows}<tr class="sum"><td>Total</td><td>${s.jobCount}</td><td>${W(s.gross)}</td><td>${W(s.cuts)}</td><td>${W(s.expenses)}</td><td>${W(s.net)}</td></tr></tbody></table>
         <p class="note">Tap a day to see and edit its entries.</p></div>
-      ${expenseCats(exps)}
+      ${expenseCats(exps, `#/boxes?p=week&d=${ws}`)}
       <div class="card"><h2>Mileage</h2>${row('Miles this week', `${miles.toLocaleString('en-US', { maximumFractionDigits: 1 })} mi`)}${row('Est. deduction', money(Math.round(miles * set.mileRate * 100)))}</div>`,
     mount(el) {
       el.addEventListener('click', async (e) => {
@@ -221,7 +221,7 @@ export function monthlyView({ params }) {
         <p class="note">Net profit minus all monthly bills and one-off payments. <a href="#/bills?m=${m}">View bills</a></p></div>
       ${paymentsCard(s, jobs)}
       ${jobsCard(s)}
-      ${expenseCats(exps)}
+      ${expenseCats(exps, `#/boxes?p=month&d=${m}-01`)}
       <div class="card"><h2>Mileage</h2>${row('Miles this month', `${miles.toLocaleString('en-US', { maximumFractionDigits: 1 })} mi`)}${row('Est. deduction', money(Math.round(miles * set.mileRate * 100)))}</div>`,
     mount(el) {
       el.addEventListener('click', (e) => {
@@ -316,7 +316,7 @@ export function dayView({ args }) {
           <div class="item-amt">${money(m.total)}<small>cut ${money(m.cut)}</small></div></a>`;
       }).join('') : '<div class="empty">No jobs.</div>'}</div>
       <h3 class="section-title">Expenses</h3>
-      <div class="list">${exps.length ? exps.map((e) => `<a class="item" href="#/expense/${e.id}"><div class="item-main"><div class="item-title">${esc(D.categoryName(e))}</div>${e.note ? `<div class="item-sub">${esc(e.note)}</div>` : ''}</div><div class="item-amt">${money(e.amount)}</div></a>`).join('') : '<div class="empty">No expenses.</div>'}</div>
+      <div class="list">${exps.length ? exps.map((e) => `<a class="item" href="#/expense/${e.id}"><div class="item-main"><div class="item-title">${e.mark ? `<i class="dot ${e.mark === 'good' ? 'gd' : 'bd'}"></i>` : ''}${esc(D.expenseName(e))}</div><div class="item-sub">${esc(D.categoryName(e))}${e.pay ? ` · ${e.pay === 'card' ? 'Card' : 'Cash'}` : ''}${e.where && e.note ? ` · ${esc(e.note)}` : ''}</div></div><div class="item-amt">${money(e.amount)}</div></a>`).join('') : '<div class="empty">No expenses.</div>'}</div>
       ${oos.length ? `<h3 class="section-title">One-off payments</h3><div class="list">${oos.map((o) => `<a class="item" href="#/oneoff/${o.id}"><div class="item-main"><div class="item-title">${esc(o.what || o.category)}</div><div class="item-sub">${esc(o.category || '')}</div></div><div class="item-amt">${money(o.amount)}</div></a>`).join('')}</div>` : ''}
       <h3 class="section-title">Mileage</h3>
       <div class="list"><a class="item" href="#/mileage?d=${d}"><div class="item-main"><div class="item-title">${mile ? `${mile.miles} mi` : 'Not logged'}</div>${mile?.note ? `<div class="item-sub">${esc(mile.note)}</div>` : ''}</div><span class="link-btn">${mile ? 'Edit' : 'Add'}</span></a></div>`,

@@ -8,8 +8,10 @@ import { $, $$, esc, go, nav, icon, toast, confirmBox, statTile, row } from './u
 import { jobView, expenseView, eodView, eodDetailView, mileageView, oneoffView } from './entry.js';
 import { billsView, billFormView, savingsView, goalView, goalFormView, contribView } from './money.js';
 import { weeklyView, monthlyView, dayView } from './reports.js';
+import { boxesView, boxView } from './boxes.js';
+import { calendarView, apptFormView, readerHTML, bindReader, todayCardHTML } from './schedule.js';
 
-export const APP_VERSION = '1.1.0';
+export const APP_VERSION = '1.2.0';
 
 /* ================= HOME ================= */
 function homeView() {
@@ -45,13 +47,16 @@ function homeView() {
         ${tile('#/oneoff', icon.cash, 'One-Off Payment')}
         ${tile('#/mileage', icon.road, 'Mileage', milesToday ? '' : (tj.length ? 'Not logged' : ''))}
       </div>
+      ${todayCardHTML()}
       <div class="quicknav">
-        <a href="#/weekly">${icon.week} Weekly</a><a href="#/monthly">${icon.chart} Monthly</a><a href="#/savings">${icon.piggy} Savings</a>
+        <a href="#/weekly">${icon.week} Weekly</a><a href="#/monthly">${icon.chart} Monthly</a><a href="#/boxes">${icon.box} Expenses</a><a href="#/savings">${icon.piggy} Savings</a>
       </div>
       ${tj.length || texp.length ? `<h3 class="section-title">Today</h3><div class="list">
         ${tj.slice().reverse().map((j) => { const jm = jobMath(j); return `<a class="item" href="#/job/${j.id}"><div class="item-main"><div class="item-title">${TYPE_LABEL[j.type]} · ${jobMethodLabel(j)}</div><div class="item-sub">${fmtTime(j.ts)}${jm.parts ? ` · parts ${money(jm.parts)}` : ''}</div></div><div class="item-amt">${money(jm.total)}<small class="good">cut ${money(jm.cut)}</small></div></a>`; }).join('')}
-        ${texp.map((e) => `<a class="item" href="#/expense/${e.id}"><div class="item-main"><div class="item-title">${esc(D.categoryName(e))}</div><div class="item-sub">Expense${e.note ? ' · ' + esc(e.note) : ''}</div></div><div class="item-amt">−${money(e.amount)}</div></a>`).join('')}
-      </div>` : ''}`,
+        ${texp.map((e) => `<a class="item" href="#/expense/${e.id}"><div class="item-main"><div class="item-title">${e.mark ? `<i class="dot ${e.mark === 'good' ? 'gd' : 'bd'}"></i>` : ''}${esc(D.expenseName(e))}</div><div class="item-sub">Expense · ${esc(D.categoryName(e))}${e.pay ? ` · ${e.pay === 'card' ? 'Card' : 'Cash'}` : ''}</div></div><div class="item-amt">−${money(e.amount)}</div></a>`).join('')}
+      </div>` : ''}
+      ${readerHTML()}`,
+    mount(el) { bindReader(el); },
   };
 }
 
@@ -138,7 +143,7 @@ function settingsView() {
         <label class="field"><span>Tax set-aside (% of net profit)</span><input class="input" data-set="taxPct" inputmode="decimal" value="${s.taxPct}"></label>
         <label class="field"><span>Suggested savings (% of net profit, 0 to hide)</span><input class="input" data-set="savePct" inputmode="decimal" value="${s.savePct}"></label>
       </div>
-      <div class="list"><a class="item" href="#/categories"><div class="item-main"><div class="item-title">Expense categories</div><div class="item-sub">Add, rename, reorder or delete</div></div>${icon.chevR}</a></div>
+      <div class="list"><a class="item" href="#/categories"><div class="item-main"><div class="item-title">Expense boxes</div><div class="item-sub">Add, rename, reorder or delete</div></div>${icon.chevR}</a></div>
       <div class="card"><h2>Backup &amp; restore</h2>
         <p class="muted small" style="margin-top:0">Your data already lives in the cloud. A backup file is an extra copy you keep in the Files app. ${lastBackup ? `Last backup on this device: ${fmtDate(lastBackup)}.` : ''}</p>
         <button class="btn btn-primary" data-act="backup">Back up now (save to Files)</button>
@@ -203,9 +208,9 @@ async function backup() {
 function categoriesView() {
   const cats = D.categories();
   return {
-    title: 'Expense Categories', back: '#/settings',
+    title: 'Expense Boxes', back: '#/settings',
     html: `
-      <p class="muted small" style="margin:0 4px 10px">These are the quick-select buttons on Log Expense. Tap a name to rename it.</p>
+      <p class="muted small" style="margin:0 4px 10px">These are your expense boxes, and the quick-select buttons on Log Expense. Tap a name to rename it.</p>
       <div class="list">${cats.map((c, i) => `
         <div class="item" style="gap:6px">
           <input class="input" data-rename="${c.id}" value="${esc(c.name)}" style="min-height:46px;border-color:transparent;padding-left:6px" autocapitalize="words">
@@ -214,10 +219,10 @@ function categoriesView() {
           <button class="link-btn bad" data-del="${c.id}" aria-label="Delete">${icon.trash}</button>
         </div>`).join('') || '<div class="empty">No categories.</div>'}</div>
       <div class="grid2" style="grid-template-columns:1fr auto">
-        <input class="input" id="newCat" placeholder="New category name" autocapitalize="words">
+        <input class="input" id="newCat" placeholder="New box name" autocapitalize="words">
         <button class="btn btn-primary" data-act="add" style="width:auto">${icon.plus} Add</button>
       </div>
-      <p class="note">Deleting a category doesn’t change past expenses; they keep the old name.</p>`,
+      <p class="note">Deleting a box doesn’t change past expenses; they keep the old name.</p>`,
     mount(el) {
       el.addEventListener('change', async (e) => {
         const id = e.target.dataset.rename;
@@ -267,9 +272,11 @@ const routes = [
   [/^\/weekly$/, weeklyView], [/^\/monthly$/, monthlyView], [/^\/day\/(\d{4}-\d\d-\d\d)$/, dayView],
   [/^\/savings$/, savingsView], [/^\/goal\/([^/]+)\/edit$/, goalFormView], [/^\/goal\/new$/, () => goalFormView({ args: ['new'] })], [/^\/goal\/(.+)$/, goalView],
   [/^\/contrib\/(.+)$/, contribView],
+  [/^\/boxes$/, boxesView], [/^\/box\/(.+)$/, boxView],
+  [/^\/calendar$/, calendarView], [/^\/appt\/(.+)$/, apptFormView],
   [/^\/settings$/, settingsView], [/^\/categories$/, categoriesView],
 ];
-const TABS = [['#/', 'Home', 'home'], ['#/weekly', 'Weekly', 'week'], ['#/monthly', 'Monthly', 'chart'], ['#/savings', 'Savings', 'piggy'], ['#/settings', 'Settings', 'gear']];
+const TABS = [['#/', 'Home', 'home'], ['#/calendar', 'Calendar', 'calendar'], ['#/weekly', 'Weekly', 'week'], ['#/monthly', 'Monthly', 'chart'], ['#/settings', 'Settings', 'gear']];
 
 let current = null;
 
@@ -324,7 +331,7 @@ function render(keepScroll = false) {
   paintSync();
   const showTabs = view.tabs !== false && !view.bare;
   tabs.classList.toggle('hidden', !showTabs);
-  tabs.innerHTML = TABS.map(([h, label, ic]) => `<a href="${h}" class="${('#' + path) === h || (h === '#/savings' && /^\/(goal|contrib)/.test(path)) ? 'on' : ''}">${icon[ic]}<span>${label}</span></a>`).join('');
+  tabs.innerHTML = TABS.map(([h, label, ic]) => `<a href="${h}" class="${('#' + path) === h ? 'on' : ''}">${icon[ic]}<span>${label}</span></a>`).join('');
   main.className = `${showTabs ? '' : 'notabs'} ${view.wide ? 'wide' : ''}`;
   main.innerHTML = view.html;
   view.mount?.(main);

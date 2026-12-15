@@ -235,3 +235,13 @@ export function applyKey(str, key, maxDec = 2) {
   if (str.length >= 6) return str;
   return str + key;
 }
+
+// "16:05" -> "4:05 PM"
+export function fmtHM(hm) {
+  if (!hm) return '';
+  let [h, m] = hm.split(':').map(Number);
+  const ap = h >= 12 ? 'PM' : 'AM';
+  h = h % 12 || 12;
+  return `${h}:${pad(m)} ${ap}`;
+}
+export function nowHM(d = new Date()) { return `${pad(d.getHours())}:${pad(d.getMinutes())}`; }

@@ -6,6 +6,8 @@ import {
   fmtTime, jobMethodLabel, weekStart, monthKey, monthStart, addMonths, sum, weekOf,
 } from './calc.js';
 import { $, $$, esc, go, goBack, icon, toast, sheet, confirmBox, seg, AmountPad, row } from './ui.js';
+import { boxStyle } from './boxes.js';
+import { fmtPhone } from './tickets.js';
 
 const notFound = (back = '#/') => ({ title: 'Not found', back, html: `<div class="card empty">This entry was deleted.</div>` });
 
@@ -15,14 +17,16 @@ function localDT(iso) {
 }
 
 /* ================= LOG JOB ================= */
-export function jobView({ args }) {
+export function jobView({ args, params }) {
   const id = args[0];
   const ex = id ? db.get(id) : null;
   if (id && !ex) return notFound();
+  // Completing a job from the calendar: the appointment's details come along.
+  const appt = !ex && params?.get('appt') ? db.get(params.get('appt')) : null;
   const m0 = ex ? jobMath(ex) : null;
   const isSplit = !!(m0 && m0.card && m0.cash);
   const st = {
-    type: ex?.type || 'car',
+    type: ex?.type || appt?.type || 'car',
     split: isSplit,
     method: ex ? (m0.cash && !m0.card ? 'cash' : 'card') : 'card',
     partsOn: !!(ex && ex.parts > 0),
@@ -50,9 +54,14 @@ export function jobView({ args }) {
     return `<div class="preview"><span>Your cut <b>${money(m.cut)}</b></span>${m.parts ? `<span>Parts back ${money(m.parts)}</span>` : ''}<span>Company ${money(m.company)}</span></div>`;
   };
 
+  const apptLine = appt ? (() => {
+    const veh = [appt.year, appt.make, appt.model].filter(Boolean).join(' ');
+    return `<div class="appt-for">${icon.calendar}<span>${esc([appt.customer || 'Customer', veh].filter(Boolean).join(' · '))}</span></div>`;
+  })() : '';
   const formHTML = () => `
     <div class="form-entry">
       <div>
+        ${apptLine}
         ${seg('type', [['car', 'Car Key', '40%'], ['other', 'Non-Car-Key', '35%']], st.type, 'big')}
         ${seg('method', [['card', 'Card'], ['cash', 'Cash', 'check · Zelle · apps'], ['split', 'Split', 'card + cash']], st.split ? 'split' : st.method, 'big method3')}
         ${st.split
@@ -128,9 +137,14 @@ export function jobView({ args }) {
           const a = e.target.closest('[data-a]')?.dataset.a;
           if (!a) return;
           close();
-          if (a === 'done') go('#/', true);
-          if (a === 'undo') { await db.remove(newId); toast('Job removed — fix it and save again'); }
+          if (a === 'done') { if (appt) goBack('#/calendar'); else go('#/', true); }
+          if (a === 'undo') {
+            await db.remove(newId);
+            if (appt) { const cur = db.get(appt.id); if (cur) await db.put('appt', appt.id, { ...cur, status: 'scheduled', jobId: null }); }
+            toast('Job removed — fix it and save again');
+          }
           if (a === 'another') {
+            if (appt) { go('#/job', true); return; }
             st.type = 'car'; st.method = 'card'; st.split = false; st.partsOn = false;
             for (const k of ['total', 'card', 'cash', 'parts']) pad.fields[k].value = '';
             pad.active = 'total'; draw();
@@ -151,12 +165,23 @@ export function jobView({ args }) {
       if (v && v !== st.dt) ts = new Date(v).toISOString();
     }
     const data = { ...(ex || {}), ...d, ts, date: ymd(new Date(ts)) };
+    if (appt) {
+      const det = {};
+      const put = (k, v) => { if (v) det[k] = v; };
+      put('customer', appt.customer); put('year', appt.year); put('make', appt.make); put('model', appt.model);
+      put('address', appt.address); put('jobNo', appt.ticketId); put('phone', fmtPhone(appt.phone, appt.ext));
+      put('notes', [appt.jobText, appt.notes].filter(Boolean).join('\n'));
+      data.details = det;
+      data.done = !!(det.customer || det.address || det.make);
+      data.apptId = appt.id;
+    }
     const newId = await db.put('job', ex?.id, data);
+    if (appt) { const cur = db.get(appt.id); if (cur) await db.put('appt', appt.id, { ...cur, status: 'done', jobId: newId }); }
     if (ex) { toast('Job updated'); goBack(); } else showConfirm(newId, data);
   };
 
   return {
-    title: ex ? 'Edit Job' : 'Log Job', back: ex ? null : '#/', tabs: false, wide: true,
+    title: ex ? 'Edit Job' : appt ? 'Complete Job' : 'Log Job', back: ex || appt ? null : '#/', tabs: false, wide: true,
     html: '<div id="jobForm"></div>',
     mount(el) {
       root = $('#jobForm', el);
@@ -195,23 +220,31 @@ export function expenseView({ args }) {
   const cats = D.categories();
   let catId = ex?.catId || localStorage.getItem('lt_lastCat') || cats[0]?.id;
   if (!ex && !cats.find((c) => c.id === catId)) catId = cats[0]?.id;
+  let pay = ex ? (ex.pay || '') : (localStorage.getItem('lt_lastPay') || 'card');
+  let mark = ex?.mark || '';
+  let boxPicked = !!ex; // once you tap a box yourself, typing the store won't change it
   const pad = new AmountPad({ amount: { label: 'Amount', value: ex ? centsToStr(ex.amount) : '' } }, 'amount');
-
-  const chipsHTML = () => `
-    <div class="chips" id="cats">${cats.map((c) => `<button type="button" class="chip ${c.id === catId ? 'on' : ''}" data-cat="${c.id}">${esc(c.name)}</button>`).join('')}
-      <a class="chip add" href="#/categories" style="display:inline-flex;align-items:center">Edit…</a></div>
-    <p class="hint ${catName() === 'Parts' ? '' : 'hidden'}" id="partsHint">Parts for a specific job? Log them in <b>Log Job</b> instead so they aren't counted twice.</p>`;
   const catName = () => cats.find((c) => c.id === catId)?.name || ex?.catName || '';
+
+  const suggHTML = (prefix) => D.topWheres(prefix, 5).map((w) => `<button type="button" class="sugg-chip" data-where="${esc(w)}">${esc(w)}</button>`).join('');
 
   return {
     title: ex ? 'Edit Expense' : 'Log Expense', back: ex ? null : '#/', tabs: false, wide: true,
     html: `<div class="form-entry" id="expForm">
       <div>
         ${pad.field('amount')}
-        ${chipsHTML()}
-        <div class="grid2" style="grid-template-columns:1.5fr 1fr">
-          <label class="field"><span>Note (optional)</span><input class="input" id="note" value="${esc(ex?.note || '')}" placeholder="e.g. Shell, I-95" autocomplete="off"></label>
-          <label class="field"><span>Date</span><input class="input" type="date" id="date" value="${ex?.date || today()}"></label>
+        <input class="input where-input" id="where" value="${esc(ex?.where || '')}" placeholder="Where? e.g. Wawa, Shell" autocomplete="off" autocapitalize="words" enterkeyhint="done" aria-label="Where">
+        <div class="sugg" id="sugg">${suggHTML('')}</div>
+        <div class="chips compact" id="cats">${cats.map((c) => { const b = boxStyle(c.name, c.order); return `<button type="button" class="chip ${c.id === catId ? 'on' : ''}" data-cat="${c.id}"><span class="chip-ic">${b.emoji}</span>${esc(c.name)}</button>`; }).join('')}
+          <a class="chip add" href="#/categories">Edit…</a></div>
+        <p class="hint ${catName() === 'Parts' ? '' : 'hidden'}" id="partsHint">Parts for a specific job? Log them in <b>Log Job</b> instead so they aren't counted twice.</p>
+        <div class="pair">
+          <div><div class="mini-label">Paid with</div>${seg('pay', [['card', 'Card'], ['cash', 'Cash']], pay)}</div>
+          <div><div class="mini-label">Good or bad for my goals?</div>${seg('mark', [['good', '<i class="dot gd"></i>Good'], ['bad', '<i class="dot bd"></i>Bad']], mark)}</div>
+        </div>
+        <div class="grid2 tight-fields" style="grid-template-columns:1fr 1.4fr">
+          <input class="input" type="date" id="date" value="${ex?.date || today()}" aria-label="Date">
+          <input class="input" id="note" value="${esc(ex?.note || '')}" placeholder="Note (optional)" autocomplete="off" aria-label="Note">
         </div>
       </div>
       <div class="pad-col">
@@ -222,23 +255,46 @@ export function expenseView({ args }) {
     mount(el) {
       const root = $('#expForm', el);
       pad.bind(root);
+      const pickCat = (cid) => {
+        catId = cid;
+        $$('[data-cat]', root).forEach((b) => b.classList.toggle('on', b.dataset.cat === catId));
+        $('#partsHint', root).classList.toggle('hidden', catName() !== 'Parts');
+      };
+      const whereEl = $('#where', root);
+      let t;
+      const onWhere = () => {
+        $('#sugg', root).innerHTML = suggHTML(whereEl.value);
+        if (!boxPicked) { const g = D.guessBox(whereEl.value, cats); if (g) pickCat(g); }
+      };
+      whereEl.addEventListener('input', () => { clearTimeout(t); t = setTimeout(onWhere, 150); });
+      whereEl.addEventListener('keydown', (e) => { if (e.key === 'Enter') whereEl.blur(); });
       root.addEventListener('click', async (e) => {
+        const w = e.target.closest('[data-where]');
+        if (w) { whereEl.value = w.dataset.where; onWhere(); return; }
         const c = e.target.closest('[data-cat]');
-        if (c) {
-          catId = c.dataset.cat;
-          $$('[data-cat]', root).forEach((b) => b.classList.toggle('on', b.dataset.cat === catId));
-          $('#partsHint', root).classList.toggle('hidden', catName() !== 'Parts');
+        if (c) { boxPicked = true; pickCat(c.dataset.cat); return; }
+        const g = e.target.closest('[data-group] button');
+        if (g) {
+          const group = g.parentElement.dataset.group, v = g.dataset.v;
+          if (group === 'pay') pay = v;
+          if (group === 'mark') mark = mark === v ? '' : v; // tap again to clear
+          const cur = group === 'pay' ? pay : mark;
+          $$('button', g.parentElement).forEach((b) => { b.classList.toggle('on', b.dataset.v === cur); b.setAttribute('aria-checked', b.dataset.v === cur); });
           return;
         }
         const act = e.target.closest('[data-act]')?.dataset.act;
         if (act === 'save') {
           const amount = pad.cents('amount');
           if (!amount) { toast('Enter the amount'); return; }
-          if (!catId && !ex?.catName) { toast('Pick a category'); return; }
+          if (!catId && !ex?.catName) { toast('Pick a box'); return; }
           const date = $('#date', root).value || today();
-          await db.put('expense', ex?.id, { amount, catId, catName: catName(), note: $('#note', root).value.trim(), date });
+          const rec = { ...(ex || {}), amount, catId, catName: catName(), where: whereEl.value.trim(), note: $('#note', root).value.trim(), date, saved: new Date().toISOString() };
+          if (pay) rec.pay = pay; else delete rec.pay;
+          if (mark) rec.mark = mark; else delete rec.mark;
+          await db.put('expense', ex?.id, rec);
           localStorage.setItem('lt_lastCat', catId);
-          toast(`Saved ${money(amount)} · ${catName()}`);
+          if (pay) localStorage.setItem('lt_lastPay', pay);
+          toast(`Saved ${money(amount)} · ${catName()}${mark ? ` · ${mark === 'good' ? 'Good' : 'Bad'}` : ''}`);
           if (ex) goBack(); else go('#/', true);
         }
         if (act === 'delete' && await confirmBox({ title: 'Delete this expense?' })) {
@@ -306,6 +362,7 @@ export function eodDetailView({ args }) {
           </div></label>
         <datalist id="makes">${MAKES.map((x) => `<option value="${x}">`).join('')}</datalist>
         ${f('address', 'Address', 'autocapitalize="words"')}
+        ${f('phone', 'Phone', 'inputmode="tel"')}
         ${f('jobNo', 'Company job number', 'inputmode="text" autocapitalize="characters"')}
         <label class="field"><span>Notes</span><textarea class="input" id="f_notes">${esc(dt.notes || '')}</textarea></label>
         <button type="button" class="btn btn-primary btn-big" data-act="done">${icon.check} Save &amp; mark complete</button>
@@ -317,7 +374,7 @@ export function eodDetailView({ args }) {
         const act = e.target.closest('[data-act]')?.dataset.act;
         if (!act) return;
         const details = {};
-        for (const k of ['customer', 'year', 'make', 'model', 'address', 'jobNo', 'notes']) {
+        for (const k of ['customer', 'year', 'make', 'model', 'address', 'phone', 'jobNo', 'notes']) {
           const v = $(`#f_${k}`, el).value.trim();
           if (v) details[k] = v;
         }
