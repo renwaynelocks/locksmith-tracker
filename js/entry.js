@@ -2,7 +2,7 @@
 import * as db from './db.js';
 import * as D from './data.js';
 import {
-  RATES, TYPE_LABEL, jobMath, money, centsToStr, toCents, today, ymd, addDays, fmtDayLong, fmtDate,
+  RATES, CARD_FEE, TECH_FEE, TYPE_LABEL, jobMath, money, centsToStr, toCents, today, ymd, addDays, fmtDayLong, fmtDate,
   fmtTime, jobMethodLabel, weekStart, monthKey, monthStart, addMonths, sum, weekOf,
 } from './calc.js';
 import { $, $$, esc, go, goBack, icon, toast, sheet, confirmBox, seg, AmountPad, row } from './ui.js';
@@ -30,6 +30,7 @@ export function jobView({ args, params }) {
     split: isSplit,
     method: ex ? (m0.cash && !m0.card ? 'cash' : 'card') : 'card',
     partsOn: !!(ex && ex.parts > 0),
+    techFee: ex ? (ex.techFee ?? TECH_FEE) : Math.round((D.settings().techFee ?? 3.5) * 100),
     dt: ex ? localDT(ex.ts) : null,
   };
   const pad = new AmountPad({
@@ -44,14 +45,16 @@ export function jobView({ args, params }) {
       ? [{ m: 'card', a: pad.cents('card') }, { m: 'cash', a: pad.cents('cash') }].filter((p) => p.a > 0)
       : [{ m: st.method, a: pad.cents('total') }].filter((p) => p.a > 0);
     const keepRate = ex && ex.type === st.type && ex.rate != null;
-    return { type: st.type, rate: keepRate ? ex.rate : RATES[st.type], payments, parts: st.partsOn ? pad.cents('parts') : 0 };
+    const ccPct = ex ? (ex.ccPct ?? CARD_FEE) : (D.settings().cardFeePct ?? 10) / 100;
+    return { type: st.type, rate: keepRate ? ex.rate : RATES[st.type], payments, parts: st.partsOn ? pad.cents('parts') : 0, ccPct, techFee: st.techFee };
   };
 
   const previewHTML = () => {
     const d = draft();
     const m = jobMath(d);
-    if (!m.total) return `<div class="preview"><span>Enter the amount to see your cut</span></div>`;
-    return `<div class="preview"><span>Your cut <b>${money(m.cut)}</b></span>${m.parts ? `<span>Parts back ${money(m.parts)}</span>` : ''}<span>Company ${money(m.company)}</span></div>`;
+    const fee = `<button type="button" class="fee-chip" data-act="fee" aria-label="Change tech fee">fee ${money(st.techFee)} ▾</button>`;
+    if (!m.total) return `<div class="preview"><span>Enter the amount to see your cut</span>${fee}</div>`;
+    return `<div class="preview"><span>Your cut <b>${money(m.cut)}</b></span>${m.parts ? `<span>Parts back ${money(m.parts)}</span>` : ''}<span>Company ${money(m.company)}</span>${fee}</div>`;
   };
 
   const apptLine = appt ? (() => {
@@ -125,6 +128,7 @@ export function jobView({ args, params }) {
         <div class="muted">${TYPE_LABEL[data.type]} · ${jobMethodLabel(data)} · ${money(m.total)}</div>
         <div class="cut">${money(m.cut)}</div>
         <div style="font-weight:600">your cut${m.parts ? ` &nbsp;+ ${money(m.parts)} parts reimbursed` : ''}</div>
+        <p class="muted tiny" style="margin:4px 0 0">After ${m.cardFee ? `${money(m.cardFee)} card fee and ` : ''}${money(m.techFee)} tech fee</p>
         <p class="muted small" style="margin:10px 0 0">${flow}</p>
       </div>
       <button class="btn btn-primary btn-big" data-a="done" style="margin-top:18px">Done</button>
@@ -146,6 +150,7 @@ export function jobView({ args, params }) {
           if (a === 'another') {
             if (appt) { go('#/job', true); return; }
             st.type = 'car'; st.method = 'card'; st.split = false; st.partsOn = false;
+            st.techFee = Math.round((D.settings().techFee ?? 3.5) * 100);
             for (const k of ['total', 'card', 'cash', 'parts']) pad.fields[k].value = '';
             pad.active = 'total'; draw();
           }
@@ -201,6 +206,14 @@ export function jobView({ args, params }) {
           draw(); return;
         }
         const act = e.target.closest('[data-act]')?.dataset.act;
+        if (act === 'fee') {
+          const set = D.settings();
+          const lo = Math.round((set.techFee ?? 3.5) * 100), hi = Math.round((set.techFeeHigh ?? 5.5) * 100);
+          st.techFee = st.techFee === lo ? hi : lo;
+          $('#preview', root).innerHTML = previewHTML();
+          toast(`Tech fee ${money(st.techFee)} for this job`);
+          return;
+        }
         if (act === 'save') save();
         if (act === 'delete') {
           if (await confirmBox({ title: 'Delete this job?', message: 'This removes it from all totals.' })) {

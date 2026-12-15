@@ -45,12 +45,12 @@ const shot = (page, n) => page.screenshot({ path: `${SHOTS}/${n}.png`, fullPage:
   await tapKeys(p, '200');
   await p.click('[data-group="parts"] [data-v="yes"]');
   await tapKeys(p, '20');
-  ok((await text(p, '#preview')).includes('$72.00'), 'live preview shows $72 cut');
+  ok((await text(p, '#preview')).includes('$60.50'), 'live preview shows $60.50 cut (after 10% card fee and $3.50 tech fee)');
   await shot(p, '02-log-job');
   await p.click('[data-act="save"]');
   await p.waitForSelector('.confirm-big');
   const conf = await text(p, '.confirm-big');
-  ok(conf.includes('$72.00') && conf.includes('$20.00 parts') && conf.includes('Company owes you $92.00'), 'confirmation shows cut + parts + owed');
+  ok(conf.includes('$60.50') && conf.includes('$20.00 parts') && conf.includes('Company owes you $80.50'), 'confirmation shows cut + parts + owed');
   console.log(`  (job entry took ${Date.now() - t0}ms of automated taps)`);
   await shot(p, '03-job-confirm');
   await p.click('[data-a="done"]');
@@ -62,7 +62,7 @@ const shot = (page, n) => page.screenshot({ path: `${SHOTS}/${n}.png`, fullPage:
   await tapKeys(p, '150');
   await p.click('[data-act="save"]');
   await p.waitForSelector('.confirm-big');
-  ok((await text(p, '.confirm-big')).includes('$52.50') && (await text(p, '.confirm-big')).includes('owe company $97.50'), 'cash job: cut $52.50, owe company $97.50');
+  ok((await text(p, '.confirm-big')).includes('$49.00') && (await text(p, '.confirm-big')).includes('owe company $101.00'), 'cash job: cut $49.00, owe company $101.00');
   await p.click('[data-a="another"]');
 
   // --- Job 3: split $100 card + $50 cash, car key, $20 parts
@@ -75,7 +75,7 @@ const shot = (page, n) => page.screenshot({ path: `${SHOTS}/${n}.png`, fullPage:
   await shot(p, '04-split-job');
   await p.click('[data-act="save"]');
   await p.waitForSelector('.confirm-big');
-  ok((await text(p, '.confirm-big')).includes('$52.00') && (await text(p, '.confirm-big')).includes('Company owes you $22.00'), 'split job: cut $52, company owes $22');
+  ok((await text(p, '.confirm-big')).includes('$44.50') && (await text(p, '.confirm-big')).includes('Company owes you $14.50'), 'split job: cut $44.50, company owes $14.50');
   // Undo then re-save
   await p.click('[data-a="undo"]');
   await p.waitForTimeout(300);
@@ -91,25 +91,25 @@ const shot = (page, n) => page.screenshot({ path: `${SHOTS}/${n}.png`, fullPage:
   await p.click('[data-act="save"]');
   await p.waitForSelector('.tiles');
 
-  // Home snapshot: today = 72 + 52.5 + 52 = 176.50 ; week net = 176.50 - 30 = 146.50
-  // owed = 92 - 97.50 + 22 = 16.50 company owes me
+  // Home snapshot: today = 60.50 + 49 + 44.50 = 154 ; week net = 154 - 30 = 124
+  // owed = 80.50 - 101 + 14.50 = -6 (I owe company)
   await p.waitForTimeout(200);
   const snap = await text(p, '.snap');
-  ok(snap.includes('$176.50') && snap.includes('$146.50') && snap.includes('Company owes me') && snap.includes('$16.50'), 'home snapshot correct: ' + snap.replace(/\n/g, ' | '));
+  ok(snap.includes('$154') && snap.includes('$124') && snap.includes('I owe company') && snap.includes('$6'), 'home snapshot correct: ' + snap.replace(/\n/g, ' | '));
   await shot(p, '06-home');
 
   // --- Weekly view + settlement
   await p.click('#tabs a[href="#/weekly"]');
   await p.waitForSelector('.settle-card');
   const wk = await text(p, '.settle-card');
-  ok(wk.includes('+$106.67') && wk.includes('−$123.50') && wk.includes('$16.50'), 'weekly settlement breakdown');
+  ok(wk.includes('+$90.17') && wk.includes('+$33.33') && wk.includes('−$129.50') && wk.includes('$6.00'), 'weekly settlement breakdown');
   ok((await p.content()).includes('Week of'), 'Week of header present');
   await shot(p, '07-weekly');
   await p.click('[data-act="settle"]');
   await p.fill('#sAmt', '10');
   await p.click('[data-a="save"]');
   await p.waitForTimeout(400);
-  ok((await text(p, '.settle-card')).includes('Difference of $6.50 carried'), 'partial settlement carries $6.50 forward');
+  ok((await text(p, '.settle-card')).includes('Difference of $4.00 carried'), 'partial settlement carries $4.00 forward');
 
   // --- End of day details
   await p.goto(APP + '#/eod');
@@ -198,7 +198,7 @@ const shot = (page, n) => page.screenshot({ path: `${SHOTS}/${n}.png`, fullPage:
   await q.fill('#url', 'http://localhost:8090'); await q.fill('#key', 'sb_publishable_test_key_123456'); await q.click('#saveCfg');
   await q.fill('#email', 'me@test.com'); await q.fill('#pw', 'pass1234'); await q.click('#loginBtn');
   await q.waitForSelector('.tiles');
-  await q.waitForFunction(() => document.querySelector('.snap')?.textContent.includes('176.50'), null, { timeout: 10000 });
+  await q.waitForFunction(() => document.querySelector('.snap')?.textContent.includes('$154'), null, { timeout: 10000 });
   ok(true, 'iPad shows same data after sync');
   const cats = await q.evaluate(async () => { location.hash = '#/expense'; await new Promise((r) => setTimeout(r, 300)); return document.querySelector('#cats').innerText; });
   ok(cats.includes('Phone Mount') && (cats.match(/Gas/g) || []).length === 1, 'categories synced without duplicates');
@@ -228,8 +228,8 @@ const shot = (page, n) => page.screenshot({ path: `${SHOTS}/${n}.png`, fullPage:
   ok(true, 'back online: uploaded');
   await q.goto(APP + '#/');
   await q.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
-  await q.waitForFunction(() => document.querySelector('.snap')?.textContent.includes('216.10'), null, { timeout: 10000 });
-  ok(true, 'iPad picked up offline job ($176.50 + $39.60 = $216.10)');
+  await q.waitForFunction(() => document.querySelector('.snap')?.textContent.includes('186.14'), null, { timeout: 10000 });
+  ok(true, 'iPad picked up offline job ($154.00 + $32.14 = $186.14)');
 
   // --- Edit + delete on iPad, phone sees it
   await q.goto(APP + '#/');
@@ -241,7 +241,7 @@ const shot = (page, n) => page.screenshot({ path: `${SHOTS}/${n}.png`, fullPage:
   await q.waitForTimeout(1500);
   await p.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
   await p.goto(APP + '#/');
-  await p.waitForFunction(() => document.querySelector('.snap')?.textContent.includes('176.50'), null, { timeout: 10000 });
+  await p.waitForFunction(() => document.querySelector('.snap')?.textContent.includes('$154'), null, { timeout: 10000 });
   ok(true, 'delete on iPad shows on iPhone');
 
   // --- Reload works offline (service worker)

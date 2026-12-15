@@ -105,10 +105,13 @@ Appt: ${todayTxt}, 11:30 PM
   ok((await text(p, '#hdr h1')) === 'Complete Job' && (await text(p, '.appt-for')).includes('Mr. Sample'), 'Complete opens Log Job with the customer');
   ok(await p.locator('[data-group="type"] button.on[data-v="car"]').count() === 1, 'job type carried over');
   await tapKeys(p, '150');
+  await p.click('[data-act="fee"]');
+  ok((await text(p, '#preview')).includes('$48.50') && (await text(p, '#preview')).includes('fee $5.50'), 'fee switch: $5.50 fee gives $48.50');
+  await p.click('[data-act="fee"]');
   await shot(p, 'f04-complete-job');
   await p.click('[data-act="save"]');
   await p.waitForSelector('.confirm-big');
-  ok((await text(p, '.confirm-big')).includes('$60.00'), 'cut $60 on $150 car key');
+  ok((await text(p, '.confirm-big')).includes('$50.50'), 'cut $50.50 on $150 card car key (after fees)');
   await p.click('[data-a="done"]');
   await p.waitForURL(/#\/calendar/);
   await p.waitForSelector('.appt-card.done');

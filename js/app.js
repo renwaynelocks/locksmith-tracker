@@ -11,7 +11,7 @@ import { weeklyView, monthlyView, dayView } from './reports.js';
 import { boxesView, boxView } from './boxes.js';
 import { calendarView, apptFormView, readerHTML, bindReader, todayCardHTML } from './schedule.js';
 
-export const APP_VERSION = '1.2.0';
+export const APP_VERSION = '1.3.0';
 
 /* ================= HOME ================= */
 function homeView() {
@@ -137,6 +137,12 @@ function settingsView() {
         <div class="btn-row"><button class="btn" data-act="sync">${icon.sync} Sync now</button><button class="btn" data-act="logout">Sign out</button></div>
       </div>
       <div class="card"><h2>Numbers</h2>
+        <label class="field"><span>Company card fee (% taken off card payments)</span><input class="input" data-set="cardFeePct" inputmode="decimal" value="${s.cardFeePct}"></label>
+        <div class="grid2">
+          <label class="field"><span>Tech fee per job ($)</span><input class="input" data-set="techFee" inputmode="decimal" value="${s.techFee}"></label>
+          <label class="field"><span>Higher tech fee ($)</span><input class="input" data-set="techFeeHigh" inputmode="decimal" value="${s.techFeeHigh}"></label>
+        </div>
+        <p class="hint">Matches the Rinvox payment report. Tap “fee” on Log Job to switch a job to the higher fee. Changes apply to new jobs only.</p>
         <label class="field"><span>IRS mileage rate ($ per mile)</span><input class="input" data-set="mileRate" inputmode="decimal" value="${s.mileRate}"></label>
         <p class="hint">2026 rate: $0.76/mile from July 1 (it was $0.725 before that). Check irs.gov each January.</p>
         <div class="toggle-row"><b>Show tax set-aside suggestion</b><button class="switch ${s.taxOn ? 'on' : ''}" data-toggle="taxOn" aria-label="Show tax set-aside"></button></div>
@@ -156,7 +162,7 @@ function settingsView() {
         const k = e.target.dataset.set;
         if (k) {
           const v = parseFloat(e.target.value.replace(/[$%]/g, ''));
-          if (!Number.isFinite(v) || v < 0 || (k !== 'mileRate' && v > 100) || (k === 'mileRate' && v > 5)) { toast('That number doesn’t look right'); e.target.value = s[k]; return; }
+          if (!Number.isFinite(v) || v < 0 || (k !== 'mileRate' && v > 100) || (k === 'mileRate' && v > 5) || (/^techFee/.test(k) && v > 50)) { toast('That number doesn’t look right'); e.target.value = s[k]; return; }
           await D.saveSettings({ [k]: v }); toast('Saved');
         }
         if (e.target.id === 'restoreFile' && e.target.files[0]) {

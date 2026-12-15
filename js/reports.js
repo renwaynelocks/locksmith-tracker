@@ -19,6 +19,7 @@ function profitCard(s, set, title = 'Net profit') {
     <div class="muted small" style="margin-bottom:8px">My cuts minus expenses. Parts don't count — they're paid back.</div>
     ${row('Gross jobs total', money(s.gross))}
     ${row('My cuts', money(s.cuts))}
+    ${s.cardFees || s.techFees ? `<div class="muted tiny" style="margin:-2px 0 4px">After company fees: card 10% ${money(s.cardFees)} · tech fees ${money(s.techFees)}</div>` : ''}
     ${row('Parts (reimbursed, not profit)', money(s.parts))}
     ${row('Expenses', s.expenses ? '−' + money(s.expenses) : money(0))}
     ${row('NET PROFIT', money(s.net), 'total')}

@@ -3,6 +3,9 @@
 
 export const RATES = { car: 0.40, other: 0.35 };
 export const TYPE_LABEL = { car: 'Car Key', other: 'Non-Car-Key' };
+// Company deductions (from the Rinvox Techs Payment Report):
+export const CARD_FEE = 0.10; // 10% of card money comes off the top before the split
+export const TECH_FEE = 350;  // $3.50 per job comes out of my cut ($5.50 on some sources)
 
 /* ---------- money ---------- */
 
@@ -110,11 +113,13 @@ export function inRange(s, from, toExclusive) { return s >= from && s < toExclus
 /* ---------- job math ----------
  Job record: { date, ts, type:'car'|'other', rate, parts, payments:[{m:'card'|'cash', a:cents}], details, done }
 
- Rules:
-  remaining   = total - parts
-  myCut       = remaining x rate (40% car key, 35% non-car-key)
-  company     = remaining - myCut
+ Rules (same as the company's Techs Payment Report):
+  cardFee     = card money x 10%
+  remaining   = total - cardFee - parts
+  myCut       = remaining x rate (40% car key, 35% non-car-key) - tech fee ($3.50)
+  company     = total - parts - myCut
   Parts are always reimbursed to me in full.
+  Each job stores its own ccPct and techFee, so changing the settings never rewrites history.
   Card money is collected by the company; cash money is held by me.
   For one job: company owes me = myCut + parts - cash I'm holding
   (positive = company owes me, negative = I owe company).
@@ -126,11 +131,14 @@ export function jobMath(j) {
   const total = sum(pays, (p) => p.a);
   const parts = j.parts || 0;
   const rate = j.rate ?? RATES[j.type] ?? RATES.other;
-  const remaining = Math.max(0, total - parts);
-  const cut = Math.round(remaining * rate);
-  const company = remaining - cut;
   const card = sum(pays.filter((p) => p.m === 'card'), (p) => p.a);
   const cash = sum(pays.filter((p) => p.m === 'cash'), (p) => p.a);
+  const ccPct = j.ccPct ?? CARD_FEE;
+  const techFee = j.techFee ?? TECH_FEE;
+  const cardFee = Math.round(card * ccPct);
+  const remaining = Math.max(0, total - cardFee - parts);
+  const cut = total ? Math.round(remaining * rate) - techFee : 0;
+  const company = total - parts - cut;
   const fc = total ? card / total : 1; // card fraction
   const cardCut = Math.round(cut * fc);
   const cardParts = Math.round(parts * fc);
@@ -138,7 +146,7 @@ export function jobMath(j) {
   const cashParts = parts - cardParts;
   const cashCompany = cash - cashCut - cashParts; // company's share of the cash I hold
   const owed = cut + parts - cash; // = cardCut + cardParts - cashCompany
-  return { total, parts, remaining, rate, cut, company, card, cash, cardCut, cardParts, cashCut, cashParts, cashCompany, owed };
+  return { total, parts, remaining, rate, cut, company, card, cash, cardCut, cardParts, cashCut, cashParts, cashCompany, owed, cardFee, techFee: total ? techFee : 0 };
 }
 
 export function jobMethodLabel(j) {
@@ -154,7 +162,7 @@ export function summarize(jobs, expenses) {
     jobCount: jobs.length, gross: 0, cuts: 0, parts: 0, company: 0,
     card: { count: 0, amt: 0 }, cash: { count: 0, amt: 0 },
     car: { count: 0, gross: 0, cut: 0 }, other: { count: 0, gross: 0, cut: 0 },
-    cardCut: 0, cardParts: 0, cashCut: 0, cashParts: 0, cashCompany: 0, owed: 0,
+    cardCut: 0, cardParts: 0, cashCut: 0, cashParts: 0, cashCompany: 0, owed: 0, cardFees: 0, techFees: 0,
     expenses: sum(expenses, (e) => e.amount),
   };
   for (const j of jobs) {
@@ -167,6 +175,7 @@ export function summarize(jobs, expenses) {
     s.cardCut += m.cardCut; s.cardParts += m.cardParts;
     s.cashCut += m.cashCut; s.cashParts += m.cashParts;
     s.cashCompany += m.cashCompany; s.owed += m.owed;
+    s.cardFees += m.cardFee; s.techFees += m.techFee;
   }
   s.net = s.cuts - s.expenses; // parts are cost-neutral (reimbursed)
   s.avgGross = s.jobCount ? Math.round(s.gross / s.jobCount) : 0;

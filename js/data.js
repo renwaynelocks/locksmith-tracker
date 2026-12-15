@@ -2,7 +2,7 @@
 import * as db from './db.js';
 import { inRange, addDays } from './calc.js';
 
-export const DEFAULT_SETTINGS = { mileRate: 0.76, taxPct: 25, taxOn: true, savePct: 10 };
+export const DEFAULT_SETTINGS = { mileRate: 0.76, taxPct: 25, taxOn: true, savePct: 10, cardFeePct: 10, techFee: 3.5, techFeeHigh: 5.5 };
 
 export function settings() {
   return { ...DEFAULT_SETTINGS, ...(db.get('settings') || {}) };
