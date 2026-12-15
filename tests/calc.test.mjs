@@ -60,4 +60,7 @@ t('goal estimate', () => {
   const g = C.goalProgress({ target: 100000 }, [{ amount: 10000, date: '2026-11-27' }, { amount: 10000, date: '2026-12-04' }], '2026-12-10');
   assert.equal(g.saved, 20000); assert.ok(g.reachDate > '2027-01-01');
 });
+t('report: $125 card lockout rounds half cents up = $35.88', () => {
+  assert.equal(C.jobMath({ type: 'other', payments: [{ m: 'card', a: 12500 }] }).cut, 3588);
+});
 console.log(`\n${n} tests passed`);

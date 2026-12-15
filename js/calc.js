@@ -135,9 +135,9 @@ export function jobMath(j) {
   const cash = sum(pays.filter((p) => p.m === 'cash'), (p) => p.a);
   const ccPct = j.ccPct ?? CARD_FEE;
   const techFee = j.techFee ?? TECH_FEE;
-  const cardFee = Math.round(card * ccPct);
+  const cardFee = Math.round(card * ccPct + 1e-6);
   const remaining = Math.max(0, total - cardFee - parts);
-  const cut = total ? Math.round(remaining * rate) - techFee : 0;
+  const cut = total ? Math.round(remaining * rate + 1e-6) - techFee : 0; // +1e-6: half cents round up, like the company
   const company = total - parts - cut;
   const fc = total ? card / total : 1; // card fraction
   const cardCut = Math.round(cut * fc);

@@ -11,7 +11,7 @@ import { weeklyView, monthlyView, dayView } from './reports.js';
 import { boxesView, boxView } from './boxes.js';
 import { calendarView, apptFormView, readerHTML, bindReader, todayCardHTML } from './schedule.js';
 
-export const APP_VERSION = '1.3.0';
+export const APP_VERSION = '1.3.1';
 
 /* ================= HOME ================= */
 function homeView() {

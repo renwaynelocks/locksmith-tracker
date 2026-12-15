@@ -1,6 +1,6 @@
 // Offline support: keeps a copy of the app on the device.
 // Bump VERSION whenever the app changes so devices pick up the update.
-const VERSION = 'v1.3.0';
+const VERSION = 'v1.3.1';
 const CACHE = `locksmith-${VERSION}`;
 // The photo reader (about 7 MB) is saved the first time it's used and kept across updates.
 const READER_CACHE = 'locksmith-reader-5.1.1';
