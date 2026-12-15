@@ -58,7 +58,8 @@ export function apptStatus(a) {
   return 'scheduled';
 }
 const byTime = (a, b) => ((a.time || '') < (b.time || '') ? -1 : (a.time || '') > (b.time || '') ? 1 : (a.created || '') < (b.created || '') ? -1 : 1);
-export const apptsOn = (d) => appts().filter((a) => a.date === d).sort(byTime);
+// An entry with dateEnd is a window (e.g. Wed–Thu, any time) and shows on every day in it.
+export const apptsOn = (d) => appts().filter((a) => a.date <= d && d <= (a.dateEnd > a.date ? a.dateEnd : a.date)).sort(byTime);
 export function nextAppt(d, nowHHMM) {
   return apptsOn(d).filter((a) => apptStatus(a) === 'scheduled').find((a) => !a.time || a.time >= nowHHMM) || null;
 }

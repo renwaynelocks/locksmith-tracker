@@ -9,6 +9,7 @@ import { parseTickets, fmtPhone, telLink, parsePhone } from './tickets.js';
 
 const mapsLink = (addr) => `https://maps.apple.com/?daddr=${encodeURIComponent(addr)}`;
 const vehicle = (a) => [a.year, a.make, a.model].filter(Boolean).join(' ');
+const when = (a, none = 'No time set') => (a.time ? fmtHM(a.time) : a.dateEnd > a.date ? `${dowShort(a.date)}–${dowShort(a.dateEnd)} · any time` : none);
 const dayWord = (d) => (d === today() ? 'Today' : d === addDays(today(), 1) ? 'Tomorrow' : d === addDays(today(), -1) ? 'Yesterday' : fmtDate(d, { year: false, dow: true }));
 
 /* ================= READER (Add photo + paste box) ================= */
@@ -152,7 +153,7 @@ export function todayCardHTML() {
   return `<div class="today-card">
     <a class="tc-head" href="#/calendar">${icon.calendar}<div><b>Today’s jobs</b><div class="muted small">${head}</div></div>${icon.chevR}</a>
     ${next ? `<a class="tc-next" href="#/calendar">
-        <div class="tc-time">${next.time ? fmtHM(next.time) : 'No time'}</div>
+        <div class="tc-time">${when(next, 'No time')}</div>
         <div class="tc-main"><div class="tc-name">${esc(next.customer || 'Customer')}${vehicle(next) ? ` · ${esc(vehicle(next))}` : ''}</div>
         <div class="muted small ellipsis">${esc(next.address || next.jobText || '')}</div></div></a>
       ${actionsHTML(next)}` : ''}
@@ -188,7 +189,7 @@ export function calendarView({ params }) {
     const m = job ? jobMath(job) : null;
     return `<div class="appt-card ${status}">
       <div class="appt-top">
-        <span class="appt-time">${a.time ? fmtHM(a.time) : 'No time set'}</span>
+        <span class="appt-time">${when(a)}</span>
         <span class="pill ${a.type === 'car' ? 'blue' : ''}">${TYPE_LABEL[a.type] || 'Job'}</span>
         ${status === 'done' ? '<span class="pill good">Done</span>' : status === 'cancelled' ? '<span class="pill bad">Cancelled</span>' : ''}
         <button class="more-btn" data-more="${esc(a.id)}" aria-label="More options">${icon.more}</button>
@@ -268,8 +269,9 @@ export function apptFormView({ args, params }) {
     html: `<form id="aForm" autocomplete="off">
       <div class="grid2">
         <label class="field"><span>Date</span><input class="input" type="date" id="a_date" value="${v.date}"></label>
-        <label class="field"><span>Time (optional)</span><input class="input" type="time" id="a_time" value="${v.time || ''}"></label>
+        <label class="field"><span>Until (optional)</span><input class="input" type="date" id="a_dateEnd" value="${v.dateEnd || ''}"></label>
       </div>
+      <label class="field"><span>Time (optional)</span><input class="input" type="time" id="a_time" value="${v.time || ''}"></label>
       ${seg('atype', [['car', 'Car Key'], ['other', 'Non-Car-Key']], type)}
       ${f('customer', 'Customer name', 'autocapitalize="words"')}
       ${f('phone', 'Phone (add ext after a comma)', 'inputmode="tel"', v.phone ? v.phone + (v.ext ? ',' + v.ext : '') : '')}
@@ -293,6 +295,7 @@ export function apptFormView({ args, params }) {
         const rec = {
           ...(a || { status: 'scheduled', created: new Date().toISOString() }),
           date: val('date') || today(), time: val('time') || null, type,
+          dateEnd: val('dateEnd') > (val('date') || today()) ? val('dateEnd') : null,
           customer: val('customer'), phone: ph.phone || val('phone').replace(/\D/g, ''), ext: ph.ext,
           address: val('address'), year: val('year'), make: val('make'), model: val('model'),
           jobText: val('jobText'), ticketId: val('ticketId').replace(/^#/, '').toUpperCase(), notes: val('notes'),
